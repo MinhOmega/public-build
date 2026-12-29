@@ -1,0 +1,6 @@
+{
+  "drivesync-check.yml": {
+    "drivesync-source": ["SOURCE_DEPLOY_KEY"]
+  },
+  "self-test.yml": {}
+}
