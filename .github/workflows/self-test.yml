@@ -1,8 +1,8 @@
 name: self-test
+# On push, not pull_request: a fork can open a pull request but cannot push here.
 on:
-  pull_request:
   push:
-    branches: [main]
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:

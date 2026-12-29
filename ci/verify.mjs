@@ -23,8 +23,9 @@ for (const file of files) {
   const rules = allowed[file];
   if (!rules) { bad('not listed in ci/environments.json'); continue; }
   const triggers = typeof flow.on === 'string' ? [flow.on] : Array.isArray(flow.on) ? flow.on : Object.keys(flow.on ?? {});
-  if (triggers.some((t) => t === 'pull_request_target' || t === 'workflow_run')) bad('trigger runs untrusted code with secrets');
-  if (triggers.includes('pull_request') && Object.keys(rules).length) bad('a pull_request workflow may not use an environment');
+  // Nothing outside the owner's own pushes and dispatches may start a run.
+  const allowedTriggers = SHARED.includes(file) ? ['push', 'workflow_dispatch'] : ['workflow_dispatch', 'repository_dispatch', 'schedule'];
+  for (const t of triggers) if (!allowedTriggers.includes(t)) bad(`trigger ${t} is not allowed`);
   if (!flow.permissions || typeof flow.permissions !== 'object') bad('needs an explicit top-level permissions map');
 
   const project = file.split('-')[0];
