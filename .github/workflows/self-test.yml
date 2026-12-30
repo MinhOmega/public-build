@@ -21,7 +21,7 @@ jobs:
           node-version: 24
           package-manager-cache: false
       - run: node ci/verify.mjs
-      - run: node --test ci/verify.test.mjs
+      - run: node --test ci/*.test.mjs
       - run: |
           for f in drivesync/scripts/*.mjs; do node --check "$f"; done
           shellcheck drivesync/scripts/*.sh
