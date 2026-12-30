@@ -1,5 +1,5 @@
 name: drivesync-check
-run-name: drivesync check ${{ inputs.sha }}
+run-name: drivesync check ${{ inputs.sha }} ${{ inputs.groups }} ${{ inputs.request }}
 # Validates one commit of a private repository. This log is public, so it shows numbers only.
 # Details are encrypted for the owner and kept for three days.
 on:
@@ -10,9 +10,30 @@ on:
         type: string
         required: true
       groups:
-        description: all, or a comma list of types, unit, e2e, consumer
-        type: string
+        # A closed list: GitHub refuses any other value before a run, and so a public page, exists.
+        description: Which checks to run
+        type: choice
         default: all
+        options:
+          - all
+          - types
+          - unit
+          - e2e
+          - consumer
+          - types,unit
+          - types,e2e
+          - types,consumer
+          - unit,e2e
+          - unit,consumer
+          - e2e,consumer
+          - types,unit,e2e
+          - types,unit,consumer
+          - types,e2e,consumer
+          - unit,e2e,consumer
+      request:
+        description: Random id the caller uses to find its own run (16 hex characters)
+        type: string
+        default: ''
 permissions:
   contents: read
 concurrency:
@@ -27,19 +48,20 @@ jobs:
       jobs: ${{ steps.plan.outputs.jobs }}
     steps:
       - id: plan
-        env:
-          SHA: ${{ inputs.sha }}
-          GROUPS_IN: ${{ inputs.groups }}
+        # Inputs are read from the event file: GitHub prints a step's `env` before the script can reject it.
         run: |
-          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "sha must be 40 hex characters"; exit 1; }
-          [[ "$GROUPS_IN" =~ ^[a-z0-9,]+$ ]] || { echo "bad groups"; exit 1; }
           node -e '
-            const want = process.env.GROUPS_IN.split(",");
+            const fs = require("fs");
+            const { sha, groups, request } = JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH, "utf8")).inputs;
+            const stop = (why) => { console.log(why); process.exit(1); };
             const all = [["types",1],["unit",6],["e2e",9],["consumer",1]];
+            const want = String(groups).split(",");
+            if (!/^[0-9a-f]{40}$/.test(sha)) stop("sha must be 40 hex characters");
+            if (!/^([0-9a-f]{16})?$/.test(request ?? "")) stop("request must be 16 hex characters");
+            if (!want.every((g) => g === "all" || all.some(([name]) => name === g))) stop("unknown group");
             const jobs = all.filter(([g]) => want.includes("all") || want.includes(g))
               .flatMap(([g,n]) => Array.from({length:n},(_,i)=>({group:g,shard:`${i+1}/${n}`,id:`${g}-${i+1}`})));
-            if (!jobs.length) process.exit(1);
-            require("fs").appendFileSync(process.env.GITHUB_OUTPUT, "jobs=" + JSON.stringify(jobs) + "\n");'
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, "jobs=" + JSON.stringify(jobs) + "\n");'
   run:
     needs: plan
     name: ${{ matrix.job.group }} ${{ matrix.job.shard }}
